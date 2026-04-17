@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Audio Transcriber</title>
+  <style>
+    :root {
+      --bg:        #0f172a;
+      --surface:   #1e293b;
+      --surface2:  #273449;
+      --border:    #334155;
+      --text:      #e2e8f0;
+      --muted:     #94a3b8;
+      --accent:    #818cf8;
+      --accent2:   #6366f1;
+      --success:   #34d399;
+      --error:     #f87171;
+      --radius:    14px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px 20px 60px;
+    }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 32px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .header-icon { font-size: 2rem; }
+    .header h1 { font-size: 1.4rem; font-weight: 700; }
+    .header p  { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+    }
+    .card-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+
+    /* ── Two-column grid ── */
+    .top-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 680px) { .top-grid { grid-template-columns: 1fr; } }
+
+    /* ── Drop zone ── */
+    #drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 36px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      user-select: none;
+    }
+    #drop-zone:hover, #drop-zone.over {
+      border-color: var(--accent);
+      background: rgba(129,140,248,.07);
+    }
+    #drop-zone .dz-icon { font-size: 2.4rem; margin-bottom: 10px; }
+    #drop-zone .dz-main { font-size: .9rem; }
+    #drop-zone .dz-main strong { color: var(--accent); }
+    #drop-zone .dz-sub  { font-size: .78rem; color: var(--muted); margin-top: 5px; }
+
+    #file-badge {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      padding: 9px 13px;
+      background: var(--surface2);
+      border-radius: 8px;
+      font-size: .83rem;
+      color: var(--muted);
+    }
+    #file-badge.show { display: flex; }
+    #file-badge .fname { color: var(--text); font-weight: 500; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #file-badge .fsize { white-space: nowrap; }
+
+    /* ── Options ── */
+    .opts { display: flex; flex-direction: column; gap: 14px; }
+
+    .field label {
+      display: block;
+      font-size: .8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    select {
+      width: 100%;
+      padding: 9px 12px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: .88rem;
+      outline: none;
+      cursor: pointer;
+      transition: border-color .2s;
+    }
+    select:focus { border-color: var(--accent); }
+    select option { background: var(--surface2); }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: .88rem;
+      cursor: pointer;
+    }
+    .check-row input[type=checkbox] {
+      width: 15px; height: 15px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* ── Main button ── */
+    #btn-go {
+      width: 100%;
+      padding: 15px;
+      margin-bottom: 18px;
+      background: var(--accent2);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: .02em;
+      transition: background .2s, opacity .2s, transform .1s;
+    }
+    #btn-go:hover:not(:disabled) { background: #4f46e5; }
+    #btn-go:active:not(:disabled) { transform: scale(.98); }
+    #btn-go:disabled { opacity: .45; cursor: not-allowed; }
+
+    /* ── Progress ── */
+    #progress-card { display: none; margin-bottom: 18px; }
+    #progress-card.show { display: block; }
+
+    .progress-status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      font-size: .88rem;
+      font-weight: 600;
+    }
+
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2.5px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .log-box {
+      background: #080e1c;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 14px 16px;
+      font-family: "Consolas", "Courier New", monospace;
+      font-size: .8rem;
+      max-height: 210px;
+      overflow-y: auto;
+      scroll-behavior: smooth;
+    }
+    .log-line { padding: 1.5px 0; color: var(--muted); }
+    .log-line::before { content: "› "; color: var(--accent); }
+    .log-line.ok    { color: var(--success); }
+    .log-line.err   { color: var(--error); }
+
+    /* ── Results ── */
+    #results-card { display: none; }
+    #results-card.show { display: block; }
+
+    .results-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+    .pill {
+      padding: 4px 13px;
+      background: var(--surface2);
+      border-radius: 20px;
+      font-size: .78rem;
+      color: var(--muted);
+    }
+    .pill b { color: var(--text); }
+
+    .action-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-sm {
+      padding: 8px 15px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: .82rem;
+      cursor: pointer;
+      transition: background .15s;
+      white-space: nowrap;
+    }
+    .btn-sm:hover { background: var(--border); }
+
+    /* ── Segments ── */
+    #segments { display: flex; flex-direction: column; gap: 10px; }
+
+    .seg {
+      background: var(--surface2);
+      border-radius: 10px;
+      padding: 14px 16px;
+      border-left: 4px solid #6366f1;
+    }
+    .seg-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+    .spk-label {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: .8rem;
+      font-weight: 700;
+    }
+    .spk-dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .seg-ts {
+      font-family: "Consolas", monospace;
+      font-size: .73rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .seg-text {
+      font-size: .93rem;
+      line-height: 1.65;
+      color: var(--text);
+    }
+
+    /* ── Error banner ── */
+    #error-banner {
+      display: none;
+      padding: 14px 18px;
+      background: rgba(248,113,113,.1);
+      border: 1px solid var(--error);
+      border-radius: 10px;
+      color: var(--error);
+      font-size: .88rem;
+      margin-bottom: 18px;
+    }
+    #error-banner.show { display: block; }
+
+    /* scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-icon">🎙️</div>
+  <div>
+    <h1>Audio Transcriber</h1>
+    <p>Transcripción local con identificación de speakers — 100% gratuito</p>
+  </div>
+</div>
+
+<!-- Top grid: upload + options -->
+<div class="top-grid">
+
+  <!-- Upload -->
+  <div class="card">
+    <div class="card-title">Archivo de audio</div>
+    <div id="drop-zone">
+      <div class="dz-icon">📂</div>
+      <p class="dz-main"><strong>Haz click</strong> o arrastra tu archivo aquí</p>
+      <p class="dz-sub">MP3 · WAV · M4A · FLAC · OGG · AAC · MP4 · MKV · MOV</p>
+    </div>
+    <div id="file-badge">
+      <span>🎵</span>
+      <span class="fname" id="fname"></span>
+      <span class="fsize" id="fsize"></span>
+    </div>
+    <input id="file-input" type="file" accept=".mp3,.wav,.m4a,.flac,.ogg,.aac,.wma,.mp4,.mkv,.avi,.mov,.webm" style="display:none" />
+  </div>
+
+  <!-- Options -->
+  <div class="card">
+    <div class="card-title">Opciones</div>
+    <div class="opts">
+
+      <div class="field">
+        <label>Modelo Whisper</label>
+        <select id="opt-model">
+          <option value="tiny">Tiny — muy rápido, menor precisión</option>
+          <option value="base">Base — rápido</option>
+          <option value="small">Small — equilibrado</option>
+          <option value="medium" selected>Medium — recomendado ✓</option>
+          <option value="large-v2">Large v2 — alta precisión</option>
+          <option value="large-v3">Large v3 — máxima precisión</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Número de speakers</label>
+        <select id="opt-speakers">
+          <option value="">Auto-detectar (hasta 10)</option>
+          <option value="1">1 speaker</option>
+          <option value="2">2 speakers</option>
+          <option value="3">3 speakers</option>
+          <option value="4">4 speakers</option>
+          <option value="5">5 speakers</option>
+          <option value="6">6 speakers</option>
+          <option value="7">7 speakers</option>
+          <option value="8">8 speakers</option>
+        </select>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" id="opt-clean" />
+        Limpiar muletillas (uh, um, eh…)
+      </label>
+
+      <label class="check-row">
+        <input type="checkbox" id="opt-nodiar" />
+        Sin identificación de speakers (más rápido)
+      </label>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- Error banner -->
+<div id="error-banner"></div>
+
+<!-- Transcribe button -->
+<button id="btn-go" disabled>Transcribir</button>
+
+<!-- Progress -->
+<div id="progress-card" class="card">
+  <div class="card-title">Progreso</div>
+  <div class="progress-status">
+    <div class="spinner" id="spinner"></div>
+    <span id="status-text">Procesando…</span>
+  </div>
+  <div class="log-box" id="log-box"></div>
+</div>
+
+<!-- Results -->
+<div id="results-card" class="card">
+  <div class="results-top">
+    <div class="meta-pills" id="meta-pills"></div>
+    <div class="action-row">
+      <button class="btn-sm" id="btn-copy">📋 Copiar texto</button>
+      <button class="btn-sm" id="btn-dl-txt">⬇️ Descargar TXT</button>
+      <button class="btn-sm" id="btn-dl">⬇️ Descargar JSON</button>
+      <button class="btn-sm" id="btn-new">＋ Nuevo</button>
+    </div>
+  </div>
+  <div id="segments"></div>
+</div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────
+  let currentFile = null;
+  let jobId = null;
+  let pollTimer = null;
+  let lastLogLen = 0;
+  let resultData = null;
+
+  const COLORS = [
+    '#818cf8','#34d399','#fbbf24','#f87171',
+    '#a78bfa','#22d3ee','#fb923c','#f472b6',
+    '#4ade80','#60a5fa'
+  ];
+
+  // ── Upload ─────────────────────────────────────────────────────────────
+  const dropZone  = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+  const fileBadge = document.getElementById('file-badge');
+  const btnGo     = document.getElementById('btn-go');
+
+  dropZone.addEventListener('click', () => fileInput.click());
+
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.add('over');
+  });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('over');
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) setFile(fileInput.files[0]);
+  });
+
+  function setFile(f) {
+    currentFile = f;
+    document.getElementById('fname').textContent = f.name;
+    document.getElementById('fsize').textContent = fmtBytes(f.size);
+    fileBadge.classList.add('show');
+    btnGo.disabled = false;
+    hideResults();
+    hideError();
+  }
+
+  function fmtBytes(b) {
+    return b > 1048576 ? (b/1048576).toFixed(1)+' MB' : (b/1024).toFixed(0)+' KB';
+  }
+
+  // ── Start ──────────────────────────────────────────────────────────────
+  btnGo.addEventListener('click', async () => {
+    if (!currentFile) return;
+
+    btnGo.disabled = true;
+    btnGo.textContent = 'Procesando…';
+    hideResults();
+    hideError();
+    showProgress('Enviando archivo…');
+
+    const fd = new FormData();
+    fd.append('file',             currentFile);
+    fd.append('model',            document.getElementById('opt-model').value);
+    fd.append('no_diarization',   document.getElementById('opt-nodiar').checked);
+    fd.append('speakers',         document.getElementById('opt-speakers').value);
+    fd.append('max_speakers',     '10');
+    fd.append('clean_text',       document.getElementById('opt-clean').checked);
+
+    try {
+      const r = await fetch('/api/transcribe', { method: 'POST', body: fd });
+      const d = await r.json();
+      if (d.error) { showError(d.error); resetBtn(); return; }
+      jobId      = d.job_id;
+      lastLogLen = 0;
+      pollTimer  = setInterval(poll, 1500);
+    } catch(e) {
+      showError('No se pudo conectar con el servidor: ' + e.message);
+      resetBtn();
+    }
+  });
+
+  // ── Polling ────────────────────────────────────────────────────────────
+  async function poll() {
+    if (!jobId) return;
+    try {
+      const r = await fetch('/api/status/' + jobId);
+      const d = await r.json();
+
+      appendLogs(d.logs || []);
+
+      if (d.status === 'done') {
+        clearInterval(pollTimer);
+        resultData = d.result;
+        setStatusText('Completado', false);
+        document.getElementById('spinner').style.display = 'none';
+        renderResults(d.result);
+        resetBtn();
+      } else if (d.status === 'error') {
+        clearInterval(pollTimer);
+        setStatusText('Error', false);
+        document.getElementById('spinner').style.display = 'none';
+        showError(d.error || 'Ocurrió un error durante el procesamiento.');
+        resetBtn();
+      }
+    } catch(e) {
+      clearInterval(pollTimer);
+      showError('Conexión perdida con el servidor.');
+      resetBtn();
+    }
+  }
+
+  function appendLogs(logs) {
+    const box = document.getElementById('log-box');
+    for (let i = lastLogLen; i < logs.length; i++) {
+      const line = document.createElement('div');
+      const msg = logs[i];
+      line.className = 'log-line' +
+        (msg.startsWith('Listo')      ? ' ok'  :
+         msg.startsWith('ERROR')      ? ' err' : '');
+      line.textContent = msg;
+      box.appendChild(line);
+    }
+    lastLogLen = logs.length;
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // ── Results ────────────────────────────────────────────────────────────
+  function speakerColor(speaker) {
+    const m = speaker.match(/\d+/);
+    const i = m ? parseInt(m[0]) - 1 : 0;
+    return COLORS[i % COLORS.length];
+  }
+
+  function renderResults(data) {
+    const card = document.getElementById('results-card');
+    card.classList.add('show');
+
+    // Meta pills
+    const meta  = data.metadata;
+    const pills = document.getElementById('meta-pills');
+    pills.innerHTML = '';
+    [
+      ['Idioma',    (meta.language||'?').toUpperCase()],
+      ['Speakers',  meta.speaker_count],
+      ['Segmentos', meta.segment_count],
+      meta.duration_seconds ? ['Duración', fmtDur(meta.duration_seconds)] : null,
+      ['Modelo',    meta.model],
+    ].filter(Boolean).forEach(([k,v]) => {
+      const p = document.createElement('span');
+      p.className = 'pill';
+      p.innerHTML = `${k}: <b>${v}</b>`;
+      pills.appendChild(p);
+    });
+
+    // Segments
+    const container = document.getElementById('segments');
+    container.innerHTML = '';
+    data.segments.forEach(seg => {
+      const color = speakerColor(seg.speaker);
+      const div = document.createElement('div');
+      div.className = 'seg';
+      div.style.borderLeftColor = color;
+      div.innerHTML = `
+        <div class="seg-head">
+          <span class="spk-label">
+            <span class="spk-dot" style="background:${color}"></span>
+            ${esc(seg.speaker)}
+          </span>
+          <span class="seg-ts">${esc(seg.start)} — ${esc(seg.end)}</span>
+        </div>
+        <div class="seg-text">${esc(seg.text)}</div>`;
+      container.appendChild(div);
+    });
+  }
+
+  function fmtDur(s) {
+    const m = Math.floor(s/60), sec = Math.floor(s%60);
+    return m ? `${m}m ${sec}s` : `${sec}s`;
+  }
+
+  function esc(s) {
+    return String(s)
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;');
+  }
+
+  // ── Actions ────────────────────────────────────────────────────────────
+  document.getElementById('btn-copy').addEventListener('click', () => {
+    if (!resultData) return;
+    const txt = resultData.segments
+      .map(s => `[${s.speaker}  ${s.start}]\n${s.text}`)
+      .join('\n\n');
+    navigator.clipboard.writeText(txt).then(() => {
+      const b = document.getElementById('btn-copy');
+      b.textContent = '✓ Copiado';
+      setTimeout(() => b.textContent = '📋 Copiar texto', 2000);
+    });
+  });
+
+  document.getElementById('btn-dl-txt').addEventListener('click', () => {
+    if (!resultData) return;
+    const meta = resultData.metadata;
+    let txt = `Transcripción: ${meta.source_file || ''}\n`;
+    txt += `Idioma: ${(meta.language||'?').toUpperCase()}  |  Duración: ${meta.duration_seconds ? Math.floor(meta.duration_seconds/60)+'m '+Math.floor(meta.duration_seconds%60)+'s' : '?'}  |  Speakers: ${meta.speaker_count}\n`;
+    txt += '='.repeat(70) + '\n\n';
+    resultData.segments.forEach(s => {
+      txt += `[${s.speaker}  ${s.start} - ${s.end}]\n${s.text}\n\n`;
+    });
+    const blob = new Blob([txt], {type:'text/plain;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (meta.source_file||'transcript').replace(/\.[^.]+$/,'') + '_transcript.txt';
+    a.click();
+  });
+
+  document.getElementById('btn-dl').addEventListener('click', () => {
+    if (!resultData) return;
+    const blob = new Blob([JSON.stringify(resultData, null, 2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (resultData.metadata.source_file||'transcript').replace(/\.[^.]+$/,'') + '_transcript.json';
+    a.click();
+  });
+
+  document.getElementById('btn-new').addEventListener('click', () => {
+    currentFile = resultData = jobId = null;
+    fileInput.value = '';
+    fileBadge.classList.remove('show');
+    btnGo.disabled = true;
+    btnGo.textContent = 'Transcribir';
+    hideResults();
+    hideError();
+    document.getElementById('progress-card').classList.remove('show');
+  });
+
+  // ── Helpers ────────────────────────────────────────────────────────────
+  function showProgress(msg) {
+    lastLogLen = 0;
+    document.getElementById('log-box').innerHTML = '';
+    document.getElementById('spinner').style.display = '';
+    setStatusText(msg, true);
+    document.getElementById('progress-card').classList.add('show');
+  }
+
+  function setStatusText(msg) {
+    document.getElementById('status-text').textContent = msg;
+  }
+
+  function hideResults() {
+    document.getElementById('results-card').classList.remove('show');
+  }
+
+  function showError(msg) {
+    const b = document.getElementById('error-banner');
+    b.textContent = '⚠️  ' + msg;
+    b.classList.add('show');
+  }
+
+  function hideError() {
+    document.getElementById('error-banner').classList.remove('show');
+  }
+
+  function resetBtn() {
+    btnGo.disabled = false;
+    btnGo.textContent = 'Transcribir';
+  }
+</script>
+</body>
+</html>

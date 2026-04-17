@@ -1,0 +1,19 @@
+# Audio Transcription with Speaker Diarization
+# Python >= 3.9 required
+
+# Whisper (fast, open-source, local)
+faster-whisper>=1.0.0
+
+# Speaker diarization
+pyannote.audio>=3.1.0
+
+# PyTorch — install the right variant for your hardware:
+#   CPU only (default):
+#     pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+#   CUDA 12.x (GPU):
+#     pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
+torch>=2.0.0
+torchaudio>=2.0.0
+
+# Environment variable loading
+python-dotenv>=1.0.0
